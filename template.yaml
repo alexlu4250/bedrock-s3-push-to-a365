@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Bedrock Agent trace files in S3 -> Azure Function /api/transform -> Agent 365.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: S3 bucket that Bedrock agents write trace files to.
+  KeyPrefix:
+    Type: String
+    Default: agent_id=
+    Description: Only objects under this prefix trigger the function.
+  AzFunctionBaseUrl:
+    Type: String
+    Description: Azure Function base URL incl. /api (e.g. https://func-xxx.azurewebsites.net/api).
+  AzFunctionKey:
+    Type: String
+    NoEcho: true
+    Description: Function-level key (used as ?code= query string).
+  A365TenantId:
+    Type: String
+    Description: A365 tenant GUID.
+  AgentIdMapJson:
+    Type: String
+    Default: "{}"
+    Description: |
+      JSON object mapping bedrock agent_id to A365 a365AgentId GUID.
+      Example: {"support-bot":"a2ea8f0d-588d-41f1-889e-3c0042f73ddb"}
+  DefaultA365AgentId:
+    Type: String
+    Default: ""
+    Description: Optional fallback A365 agent GUID for unmapped agent_ids.
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues: [DEBUG, INFO, WARNING, ERROR]
+
+Resources:
+  TraceShipperFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: bedrock-s3-push-to-a365
+      CodeUri: src/
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.11
+      Timeout: 120
+      MemorySize: 256
+      Architectures: [arm64]
+      Environment:
+        Variables:
+          AZ_FUNCTION_BASE_URL: !Ref AzFunctionBaseUrl
+          AZ_FUNCTION_KEY: !Ref AzFunctionKey
+          A365_TENANT_ID: !Ref A365TenantId
+          AGENT_ID_MAP_JSON: !Ref AgentIdMapJson
+          DEFAULT_A365_AGENT_ID: !Ref DefaultA365AgentId
+          LOG_LEVEL: !Ref LogLevel
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref BucketName
+      Events:
+        ObjectCreated:
+          Type: S3
+          Properties:
+            Bucket: !Ref TraceBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: !Ref KeyPrefix
+
+  TraceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+
+Outputs:
+  FunctionArn:
+    Value: !GetAtt TraceShipperFn.Arn
+  FunctionRole:
+    Value: !GetAtt TraceShipperFnRole.Arn

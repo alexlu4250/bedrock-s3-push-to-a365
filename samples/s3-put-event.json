@@ -1,0 +1,18 @@
+{
+  "Records": [
+    {
+      "eventVersion": "2.1",
+      "eventSource": "aws:s3",
+      "awsRegion": "us-east-1",
+      "eventTime": "2026-06-07T11:00:00.000Z",
+      "eventName": "ObjectCreated:Put",
+      "s3": {
+        "bucket": { "name": "your-bedrock-agent-traces-bucket" },
+        "object": {
+          "key": "agent_id=support-bot/version=v2_retail/year=2026/month=06/day=07/trace_session_abc123_1100.jsonl",
+          "size": 4321
+        }
+      }
+    }
+  ]
+}
